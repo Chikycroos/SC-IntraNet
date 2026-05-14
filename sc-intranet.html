@@ -241,23 +241,34 @@
             border-top: 1px solid #e9ecef;
             background: #fafcfd;
         }
+
+        /* Estilos para el nuevo formulario de tareas */
+        .tareas-card {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+        }
+        .tareas-card .card-title {
+            border-left-color: #22c55e;
+        }
     </style>
 </head>
 <body>
+
+
 <div class="app-wrapper">
     <div class="main-header">
-    <div class="title-area">
-        <h1>📋 SC-IntraNet</h1>
-        <p>Gestión de Asistencia por Lecciones · CTP Santa Cruz</p>
-    </div>
-    <div class="logo-colegio">
-        <img src="logo-colegio.png" alt="CTP Santa Cruz" style="height: 60px; width: auto; border-radius: 12px;">
-        <div class="logo-text">
-            <strong>Colegio Técnico Profesional</strong>
-            <span>Santa Cruz · Guanacaste · 1972</span>
+        <div class="title-area">
+            <h1>📋 SC-IntraNet</h1>
+            <p>Gestión de Asistencia por Lecciones · CTP Santa Cruz</p>
+        </div>
+        <div class="logo-colegio">
+            <img src="logo-colegio.png" alt="CTP Santa Cruz" style="height: 60px; width: auto; border-radius: 12px;">
+            <div class="logo-text">
+                <strong>Colegio Técnico Profesional</strong>
+                <span>Santa Cruz · Guanacaste · 1972</span>
+            </div>
         </div>
     </div>
-</div>
 
     <!-- PANEL LOGIN (sin pistas del panel secreto) -->
     <div id="loginPanel" class="panel">
@@ -325,6 +336,30 @@
                 <button id="btnResetEstados" class="btn-secondary">🔄 Reiniciar estados</button>
             </div>
         </div>
+
+        <!-- NUEVA TARJETA: GUARDAR TAREAS EN GOOGLE SHEETS -->
+        <div class="card tareas-card">
+            <h3 class="card-title">📝 Guardar Tareas en la Nube (Google Sheets)</h3>
+            <p style="margin-bottom: 1rem; color: #166534;">Usa este formulario para guardar tareas, recordatorios o notas. Los datos se guardan permanentemente en tu hoja de cálculo de Google.</p>
+            <form id="formularioLista">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>📌 Tarea / Nota</label>
+                        <input type="text" name="tarea" placeholder="Ej: Revisar examen de matemáticas" required>
+                    </div>
+                    <div class="form-group">
+                        <label>👤 Tu nombre</label>
+                        <input type="text" name="usuario" placeholder="Tu nombre" value="" id="nombreUsuarioTarea">
+                    </div>
+                    <div class="form-group">
+                        <label>&nbsp;</label>
+                        <button type="submit" class="btn-success" style="width: 100%;">💾 Guardar en Google Sheets</button>
+                    </div>
+                </div>
+            </form>
+            <div id="mensaje" style="margin-top: 1rem; padding: 0.75rem; border-radius: 1rem; text-align: center;"></div>
+        </div>
+
         <div class="card" style="background:#f8f9fa;">
             <p>✔️ <strong>Nota:</strong> Cada lección = 40 min. Horario: 7am-9am (1-3), recreo, 9:20-11:20 (4-6), almuerzo, 12m-2pm (7-9), recreo, 2:20-4:20pm (10-12). Seleccione el rango que desea registrar.</p>
         </div>
@@ -626,6 +661,13 @@
         document.getElementById("fechaAuto").value = new Date().toLocaleDateString('es-CR');
         actualizarSelectSecciones("seccionSelector");
         if (secciones.length) renderListaEstudiantes(secciones[0]);
+        
+        // Auto-completar nombre del profesor en el formulario de tareas
+        const nombreUsuarioTarea = document.getElementById("nombreUsuarioTarea");
+        if (nombreUsuarioTarea && currentUser) {
+            nombreUsuarioTarea.value = currentUser;
+        }
+        
         document.getElementById("seccionSelector").addEventListener("change", (e) => renderListaEstudiantes(e.target.value));
     }
     function cerrarSesion() { currentUser = null; document.getElementById("dashboardPanel").classList.add("hidden-panel"); document.getElementById("loginPanel").classList.remove("hidden-panel"); document.getElementById("adminPanel").classList.add("hidden-panel"); }
@@ -641,6 +683,60 @@
         } else if (clave !== null) {
             alert("Contraseña incorrecta. Acceso denegado.");
         }
+    }
+    
+    // === NUEVO: Función para guardar tareas en Google Sheets ===
+    function configurarFormularioGoogleSheets() {
+        const formulario = document.getElementById('formularioLista');
+        if (!formulario) return;
+        
+        // URL de tu servidor de Google Apps Script
+        const URL_SERVIDOR = 'https://script.google.com/macros/s/AKfycbx0nJRxIE326ulUtVGlvDdLk8x_KJWC18lBt6plnMoY4GN5H5ibsRZuO89DCBGU54OB/exec';
+
+        formulario.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            // Mostrar mensaje de "guardando..."
+            const mensajeDiv = document.getElementById('mensaje');
+            mensajeDiv.innerHTML = '⏳ Guardando en Google Sheets...';
+            mensajeDiv.style.color = '#4b5563';
+            mensajeDiv.style.background = '#f3f4f6';
+            
+            const datos = new FormData(formulario);
+            
+            try {
+                const respuesta = await fetch(URL_SERVIDOR, { method: 'POST', body: datos });
+                const resultado = await respuesta.json();
+                
+                if (resultado.resultado === 'exito') {
+                    mensajeDiv.innerHTML = '✅ ¡Tarea guardada en Google Sheets!';
+                    mensajeDiv.style.color = '#166534';
+                    mensajeDiv.style.background = '#dcfce7';
+                    formulario.reset();
+                    
+                    // Restaurar el nombre del profesor si hay sesión activa
+                    if (currentUser) {
+                        const nombreInput = document.getElementById('nombreUsuarioTarea');
+                        if (nombreInput) nombreInput.value = currentUser;
+                    }
+                } else {
+                    mensajeDiv.innerHTML = '❌ Error al guardar. Revisa la conexión.';
+                    mensajeDiv.style.color = '#991b1b';
+                    mensajeDiv.style.background = '#fee2e2';
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                mensajeDiv.innerHTML = '❌ Error de conexión con el servidor de Google.';
+                mensajeDiv.style.color = '#991b1b';
+                mensajeDiv.style.background = '#fee2e2';
+            }
+            
+            // Ocultar el mensaje después de 5 segundos
+            setTimeout(() => {
+                mensajeDiv.innerHTML = '';
+                mensajeDiv.style.background = 'transparent';
+            }, 5000);
+        });
     }
     
     function bindEvents() {
@@ -659,10 +755,14 @@
             if (fileInput.files.length === 0) { alert("Seleccione un archivo"); return; }
             importarExcel(fileInput.files[0]);
         };
+        
+        // Configurar el formulario de Google Sheets
+        configurarFormularioGoogleSheets();
     }
     
     loadData();
     bindEvents();
+
 </script>
 </body>
 </html>
